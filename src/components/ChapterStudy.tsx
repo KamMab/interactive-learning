@@ -5,6 +5,7 @@ import { openSettings } from "./SiteHeader";
 import { GAMES } from "./games/GameHost";
 import InterestTables from "./InterestTables";
 import { PLAYING, chapterProgress, noteVisit, save, store, subscribe } from "@/lib/store";
+import { starsOf } from "@/lib/stars";
 import { CORE_MODES, EXTRA_MODES, MODE_INFO, contentFor, modeCount, modeName, usableSections, type Chapter, type ChapterContent, type Mode } from "@/lib/types";
 
 type Chips = { key: "count" | "pairs" | "seconds"; label: string; list: number[]; def: number; fmt: (n: number) => string };
@@ -45,7 +46,12 @@ export default function ChapterStudy({ chapter, label, initialMode, initialSecti
   // Topics being studied (all of them by default). The URL keeps a single picked topic for sharing.
   const [picked, setPicked] = useState<string[]>(sections.some((x) => x.id === initialSection) ? [initialSection!] : sections.map((x) => x.id));
   const allPicked = picked.length === sections.length;
-  const content = sections.length > 1 && !picked.length
+  const stars = ready ? starsOf(chapter.id) : [];
+  // Review: only the starred questions and cards, from any topic.
+  const [review, setReview] = useState(false);
+  const content = review
+    ? { ...chapter.content, terms: chapter.content.terms.filter((t) => stars.includes("t:" + t.id)), questions: chapter.content.questions.filter((q) => stars.includes("q:" + q.id)), entries: [], map: null }
+    : sections.length > 1 && !picked.length
     ? { ...chapter.content, terms: [], questions: [], entries: [], map: null }
     : contentFor(chapter.content, picked);
   const part: Chapter = { ...chapter, content };
@@ -97,6 +103,7 @@ export default function ChapterStudy({ chapter, label, initialMode, initialSecti
   }
   function choose(ids: string[]) {
     setPicked(ids);
+    setReview(false);
     if (!ids.length) return;
     const next = contentFor(chapter.content, ids);
     const keep = mode && modeCount(mode, next) > 0 ? mode : CORE_MODES.find((m) => modeCount(m, next) > 0);
@@ -108,7 +115,15 @@ export default function ChapterStudy({ chapter, label, initialMode, initialSecti
 
   const oc = mode && modes.includes(mode) ? optionChips(mode, part) : null;
   const Game = mode && modes.includes(mode) ? GAMES[mode] : null;
-  const secTitle = picked.length === 1 && !allPicked ? sections.find((x) => x.id === picked[0])?.title : !allPicked && picked.length ? `${picked.length} topics` : null;
+  function startReview() {
+    setReview(true);
+    const next = { ...chapter.content, terms: chapter.content.terms.filter((t) => stars.includes("t:" + t.id)), questions: chapter.content.questions.filter((q) => stars.includes("q:" + q.id)), entries: [], map: null };
+    const keep = mode && modeCount(mode, next) > 0 ? mode : CORE_MODES.find((m) => modeCount(m, next) > 0);
+    if (keep) { setMode(keep); setOpt(optionChips(keep, { ...chapter, content: next }).def); }
+    setRun((r) => r + 1);
+    stage.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  const secTitle = review ? "Review" : picked.length === 1 && !allPicked ? sections.find((x) => x.id === picked[0])?.title : !allPicked && picked.length ? `${picked.length} topics` : null;
   const timer = ready ? store().settings.timer : 15;
 
   const tile = (m: Mode) => {
@@ -126,8 +141,9 @@ export default function ChapterStudy({ chapter, label, initialMode, initialSecti
   return (
     <div className="flex flex-col gap-10">
       {chapter.content.tools?.includes("interest-tables") && <InterestTables />}
-      {sections.length > 1 && (
-        <Topics sections={sections} chapter={chapter} picked={picked} levels={ready ? progress?.learn : undefined} onChange={choose} />
+      {(sections.length > 1 || stars.length > 0) && (
+        <Topics sections={sections} chapter={chapter} picked={picked} levels={ready ? progress?.learn : undefined} onChange={choose}
+          stars={stars.length} review={review} onReview={startReview} />
       )}
       <section ref={stage} className="stage" aria-label="Study">
         <div className="stage-h">
@@ -146,9 +162,11 @@ export default function ChapterStudy({ chapter, label, initialMode, initialSecti
           )}
         </div>
         {Game && mode && oc ? (
-          <Game key={`${mode}-${picked.join(",")}-${run}`} chapter={{ id: chapter.id, title: label, content, settings: chapter.settings }}
-            opts={{ [oc.key]: opt }} onBack={toModes} />
-        ) : !picked.length ? <p className="card p-5 text-muted">Pick at least one topic above to study.</p> : modes.length === 0 ? <p className="card p-5 text-muted">Nothing in these topics yet.</p> : <div className="card h-72 animate-pulse" />}
+          <Game key={`${mode}-${review ? "review" : picked.join(",")}-${run}`} chapter={{ id: chapter.id, title: label, content, settings: chapter.settings }}
+            opts={{ [oc.key]: opt }} onBack={toModes} pool={chapter.content} />
+        ) : review && !stars.length ? <p className="card p-5 text-muted">Nothing saved for review yet. Tap the ☆ on any question or card to add it here.</p>
+          : review ? <p className="card p-5 text-muted">Your saved items don&apos;t work in this mode. Try Learn, Flashcards or Quick-fire.</p>
+          : !picked.length ? <p className="card p-5 text-muted">Pick at least one topic above to study.</p> : modes.length === 0 ? <p className="card p-5 text-muted">Nothing in these topics yet.</p> : <div className="card h-72 animate-pulse" />}
       </section>
 
       {modes.length > 1 && <section id="modes" className="flex flex-col gap-4">
@@ -172,14 +190,16 @@ function Dots({ share }: { share: number }) {
 }
 
 // Topics in a long chapter: a slim bar that opens into a checklist (pick one, several or all).
-function Topics({ sections, chapter, picked, levels, onChange }: {
+function Topics({ sections, chapter, picked, levels, onChange, stars, review, onReview }: {
   sections: { id: string; title: string; blurb?: string }[]; chapter: Chapter; picked: string[];
   levels: Record<string, number> | undefined; onChange: (ids: string[]) => void;
+  stars: number; review: boolean; onReview: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const all = picked.length === sections.length;
   const whole = mastery(chapter.content, levels);
-  const summary = all ? `All ${sections.length} topics` : picked.length === 0 ? "No topics picked" : picked.length === 1
+  const multi = sections.length > 1;
+  const summary = review ? `★ Review · ${stars} saved` : !multi ? "Whole chapter" : all ? `All ${sections.length} topics` : picked.length === 0 ? "No topics picked" : picked.length === 1
     ? sections.find((x) => x.id === picked[0])?.title : `${picked.length} of ${sections.length} topics`;
   const count = (id: string) => {
     const c = contentFor(chapter.content, [id]);
@@ -196,11 +216,24 @@ function Topics({ sections, chapter, picked, levels, onChange }: {
       </button>
       {open && (
         <div className="topics-list">
-          {sections.map((x) => {
+          <button type="button" className={`topic review-row${review ? " on" : ""}`} onClick={() => { onReview(); setOpen(false); }} disabled={!stars}>
+            <span className="review-star" aria-hidden>★</span>
+            <span className="topic-txt">
+              <b>Review</b>
+              <span>{stars ? `${stars} saved question${stars === 1 ? "" : "s"} and card${stars === 1 ? "" : "s"} from every topic` : "Tap ☆ on any question to save it here"}</span>
+            </span>
+          </button>
+          {!multi && (
+            <button type="button" className={`topic${!review ? " on" : ""}`} onClick={() => { onChange(picked); setOpen(false); }}>
+              <span className="review-star" aria-hidden>•</span>
+              <span className="topic-txt"><b>Whole chapter</b><span>Everything in this chapter</span></span>
+            </button>
+          )}
+          {multi && sections.map((x) => {
             const on = picked.includes(x.id);
             return (
-              <label key={x.id} className={`topic${on ? " on" : ""}`}>
-                <input type="checkbox" checked={on} onChange={() => onChange(on ? picked.filter((p) => p !== x.id) : sections.map((s) => s.id).filter((id) => id === x.id || picked.includes(id)))} />
+              <label key={x.id} className={`topic${on && !review ? " on" : ""}`}>
+                <input type="checkbox" checked={on && !review} onChange={() => onChange(on ? picked.filter((p) => p !== x.id) : sections.map((s) => s.id).filter((id) => id === x.id || picked.includes(id)))} />
                 <span className="topic-txt">
                   <b>{x.title}</b>
                   <span>{x.blurb ? `${x.blurb} · ` : ""}{count(x.id)}</span>
@@ -209,10 +242,10 @@ function Topics({ sections, chapter, picked, levels, onChange }: {
               </label>
             );
           })}
-          <div className="flex gap-4 px-1 pt-1">
+          {multi && <div className="flex gap-4 px-1 pt-1">
             <button type="button" className="link" onClick={() => onChange(sections.map((s) => s.id))}>Select all</button>
             <button type="button" className="link" onClick={() => onChange([])}>Clear</button>
-          </div>
+          </div>}
         </div>
       )}
     </section>

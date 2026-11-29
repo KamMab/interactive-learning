@@ -5,6 +5,7 @@ import { store } from "@/lib/store";
 import { shuffle } from "@/lib/id";
 import Results from "./Results";
 import Pic from "../Pic";
+import Star from "../Star";
 import type { GP } from "./GameHost";
 
 const take = <T,>(arr: T[], n?: number) => (n && n > 0 ? arr.slice(0, n) : arr);
@@ -37,6 +38,7 @@ export default function Quiz({ chapter, opts, onBack }: GP) {
       <div className="track"><i style={{ width: `${(i + (picked !== null ? 1 : 0)) / questions.length * 100}%` }} /></div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="mono mr-auto text-[13px] text-muted">Question {i + 1} of {questions.length}</span>
+        <Star chapterId={chapter.id} id={"q:" + q.id} />
         {streak >= 2 && <span className="pill streak"><b>{streak}</b> in a row</span>}
         <span className="pill"><b>{pts.toLocaleString()}</b> pts</span>
         {limit > 0 && <span className={`pill${left <= 3 && picked === null ? " low" : ""}`}><b>{picked !== null ? "—" : Math.ceil(left) + "s"}</b></span>}

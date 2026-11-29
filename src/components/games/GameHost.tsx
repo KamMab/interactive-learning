@@ -15,6 +15,8 @@ export type GP = {
   chapter: { id: string; title: string; content: ChapterContent; settings: ChapterSettings };
   opts: RoundOpts;
   onBack: () => void;
+  /** The whole chapter, when the game shows only part of it (a topic or Review): wrong answers can come from anywhere. */
+  pool?: ChapterContent;
 };
 
 // To add a new game: build a component that takes GP, add its id to MODES and MODE_INFO in lib/types.ts,

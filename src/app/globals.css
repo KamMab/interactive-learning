@@ -608,3 +608,27 @@ button.trow.sel{background:var(--ok-soft);border-color:color-mix(in srgb,var(--a
 .hjoin-pop{position:absolute;right:0;top:calc(100% + 10px);z-index:50;width:min(320px,calc(100vw - 32px));display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 14px 40px rgba(4,22,40,.25);color:var(--ink)}
 .hjoin-in{flex:1;min-width:0;font-size:18px;letter-spacing:.08em;text-align:center;text-transform:lowercase}
 @media (max-width:560px){.hjoin-pop{right:-110px}}
+
+/* Star (save to Review) */
+.star{display:inline-flex;align-items:center;gap:5px;padding:5px 10px 5px 8px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--muted);font-size:13px;font-weight:700;line-height:1}
+.star:hover{border-color:var(--line-strong);color:var(--ink)}
+.star.on{color:#C98A0B;border-color:color-mix(in srgb,#E0A800 55%,transparent);background:color-mix(in srgb,#FFD100 16%,var(--surface))}
+@media (max-width:520px){.star .star-l{display:none}.star{padding:6px}}
+.review-row{width:100%;text-align:left;cursor:pointer}
+.review-row:disabled{opacity:.6;cursor:default}
+.review-star{flex:none;display:grid;place-items:center;width:22px;height:22px;color:#E0A800;font-size:18px}
+button.topic{font:inherit;color:inherit;width:100%;text-align:left}
+
+/* Explain (Claude walks through a question) */
+.explain{margin-top:12px}
+.explain-btn{display:inline-flex;align-items:center;gap:8px}
+.explain-box{margin-top:2px;padding:14px 16px;border-radius:14px;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--accent) 40%,var(--line));color:var(--ink)}
+.explain-text{margin-top:6px;font-size:15.5px;line-height:1.6}
+.explain-text p{margin:0 0 10px}.explain-text p:last-child{margin-bottom:0}
+.explain-text ul{margin:0 0 10px;padding-left:20px;list-style:disc}
+.explain-text li{margin:3px 0}
+.explain-wait{display:flex;align-items:center;gap:5px;margin-top:8px;color:var(--muted);font-size:14px}
+.explain-wait i{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:exb 1s infinite ease-in-out}
+.explain-wait i:nth-child(2){animation-delay:.15s}.explain-wait i:nth-child(3){animation-delay:.3s}
+.explain-wait span{margin-left:6px}
+@keyframes exb{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}

@@ -7,6 +7,7 @@ import Results from "./Results";
 import type { GP } from "./GameHost";
 import { sideLabels } from "@/lib/types";
 import Pic from "../Pic";
+import Star from "../Star";
 
 const take = <T,>(arr: T[], n?: number) => (n && n > 0 ? arr.slice(0, n) : arr);
 
@@ -27,7 +28,7 @@ export default function Flashcards({ chapter, opts, onBack }: GP) {
     <div className="mx-auto flex game-col flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="pill" style={{ color: "#C2571A" }}>Still learning <b>{learning}</b></span>
-        <span className="mono text-sm text-muted">{i + 1} / {deck.length}</span>
+        <span className="flex items-center gap-3"><span className="mono text-sm text-muted">{i + 1} / {deck.length}</span><Star chapterId={chapter.id} id={"t:" + card.id} /></span>
         <span className="pill" style={{ color: "var(--good)" }}>Know <b>{known}</b></span>
       </div>
       <button key={i} onClick={() => setFlipped(!flipped)} className={`fc3${flipped ? " flipped" : ""}`} aria-label={flipped ? "Show the front" : "Flip card"} aria-live="polite">
