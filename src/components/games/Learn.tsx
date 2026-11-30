@@ -7,6 +7,7 @@ import type { GP } from "./GameHost";
 import { sideLabels } from "@/lib/types";
 import Pic from "../Pic";
 import Star from "../Star";
+import { noteMiss } from "@/lib/stars";
 import Explain from "../Explain";
 
 // Learn: short rounds of mixed questions. Each item needs two correct answers to be mastered;
@@ -62,6 +63,7 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
   const correctTotal = useRef(0), answeredTotal = useRef(0);
   const auto = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hold, setHold] = useState(false); // Explain opened: stay on this question until Continue
+  const [autoSaved, setAutoSaved] = useState<string | null>(null); // item just saved to Review after a second miss
 
   // Merge into the chapter's saved levels so studying one section never wipes another section's progress.
   const persist = (lv: Record<string, number>) => {
@@ -96,6 +98,7 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
     setPicked(i);
     const ok = i === cur.answer;
     answeredTotal.current++; if (ok) correctTotal.current++;
+    setAutoSaved(!ok && noteMiss(chapter.id, cur.id) ? cur.id : null);
     const lv = { ...levels, [cur.id]: ok ? Math.min(MASTERED, (levels[cur.id] ?? 0) + 1) : 0 };
     setLevels(lv); persist(lv);
     setResults((r) => [...r.filter((x) => x.id !== cur.id), { id: cur.id, label: cur.label, ok: ok && !retried.has(cur.id) }]);
@@ -171,7 +174,7 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
           <div className="mt-5">{bar}</div>
           <ul className="learn-list">
             {results.map((r) => (
-              <li key={r.id}><span className={`learn-mark ${r.ok ? "ok" : "bad"}`}>{r.ok ? "✓" : "✕"}</span><span>{r.label}</span></li>
+              <li key={r.id}><span className={`learn-mark ${r.ok ? "ok" : "bad"}`}>{r.ok ? "✓" : "✕"}</span><span className="min-w-0 flex-1">{r.label}</span><Star chapterId={chapter.id} id={r.id} className="learn-star" /></li>
             ))}
           </ul>
         </section>
@@ -210,6 +213,7 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
             <strong>{right ? ((levels[cur.id] ?? 0) >= MASTERED ? "Mastered!" : "Correct!") : "Not quite. You'll see this one again."}</strong>
             {!right && <p className="mt-1"><span className="eyebrow">Correct answer</span><br /><b>{cur.choices[cur.answer]}</b></p>}
             {!right && cur.explanation && <p className="mt-2">{cur.explanation}</p>}
+            {!right && autoSaved === cur.id && <p className="note mt-2">★ Saved to Review: you&apos;ve missed this one twice. Find it under Topics → Review.</p>}
             <div className="mt-3 flex flex-wrap items-start gap-3">
               {(!right || hold) && <button className="btn" onClick={() => next()}>Continue</button>}
             </div>

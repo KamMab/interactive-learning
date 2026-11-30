@@ -10,6 +10,7 @@ export type ChapterProgress = {
   lastMode?: Mode;
   learn?: Record<string, number>; // Learn mode: item id -> 0 new/missed, 1 familiar, 2 mastered
   stars?: string[]; // starred items ("t:<id>" / "q:<id>") for the Review set
+  misses?: Record<string, number>; // how many times each item was answered wrong (2 misses = saved to Review)
 };
 type DayLog = Record<string, { total: number; modes: Partial<Record<Mode, number>> }>;
 export type Store = {

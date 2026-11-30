@@ -6,6 +6,7 @@ import { shuffle } from "@/lib/id";
 import Results from "./Results";
 import Pic from "../Pic";
 import Star from "../Star";
+import { noteMiss } from "@/lib/stars";
 import type { GP } from "./GameHost";
 
 const take = <T,>(arr: T[], n?: number) => (n && n > 0 ? arr.slice(0, n) : arr);
@@ -24,6 +25,7 @@ export default function Quiz({ chapter, opts, onBack }: GP) {
     const t = setInterval(() => { const l = Math.max(0, limit - (performance.now() - t0.current) / 1000); setLeft(l); }, 100); return () => clearInterval(t); }, [i, round]);
   function pick(idx: number) {
     if (picked !== null) return; setPicked(idx);
+    if (idx !== q.answer) noteMiss(chapter.id, "q:" + q.id);
     if (idx === q.answer) { const bonus = limit && left > 0 ? Math.round(50 * left / limit) : 0; const g = 100 + bonus; setGain(g); setPts(p => p + g); setScore(s => s + 1); setStreak(s => { const n = s + 1; setBest(b => Math.max(b, n)); return n; }); }
     else { setGain(0); setStreak(0); }
   }

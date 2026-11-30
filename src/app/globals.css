@@ -632,3 +632,5 @@ button.topic{font:inherit;color:inherit;width:100%;text-align:left}
 .explain-wait i:nth-child(2){animation-delay:.15s}.explain-wait i:nth-child(3){animation-delay:.3s}
 .explain-wait span{margin-left:6px}
 @keyframes exb{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+.learn-list li{align-items:center}
+.learn-star{margin-left:auto;flex:none}
