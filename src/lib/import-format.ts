@@ -35,6 +35,7 @@ export function parseImport(raw: string): { content: ChapterContent; settings: C
   let text = raw.trim();
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence) text = fence[1];
+  if (/^\s*(<!doctype html|<html)/i.test(text)) return { error: "That's a whole web page (HTML), not the quiz format. Tap \"Copy the format for Claude\" and ask Claude to send the quiz in that format, or upload the HTML file under \"Claude builds it\" and Claude will turn it into a quiz." };
   const a = text.indexOf("{"), b = text.lastIndexOf("}");
   if (a < 0 || b <= a) return { error: "That doesn't look like the upload format. Paste exactly what Claude gave you, including the { } braces." };
   let out: any;
