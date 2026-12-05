@@ -90,13 +90,15 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
     // Items already in progress first, then new ones, so each round finishes things off.
     const pick = [...open.filter((it) => lv[it.id] !== undefined).sort((a, b) => lv[b.id] - lv[a.id]), ...shuffle(open.filter((it) => lv[it.id] === undefined))].slice(0, roundSize);
     setQueue(shuffle(pick).map((it) => ask(it, lv[it.id] ?? 0, content, pool)));
-    setReview(false); setResults([]); setRetried(new Set()); setPicked(null); setPhase("ask");
+    if (auto.current) { clearTimeout(auto.current); auto.current = null; }
+    setReview(false); setHold(false); setResults([]); setRetried(new Set()); setPicked(null); setPhase("ask");
   }
 
   useEffect(() => { startRound(levels); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   function startReview(only?: string[]) {
     const pick = only ? all.filter((it) => only.includes(it.id)) : all;
+    if (auto.current) { clearTimeout(auto.current); auto.current = null; }
     setReview(true); setMissedOnce([]); setCleared(0); setResults([]);
     setQueue(shuffle(pick).map((it) => ask(it, Math.random() < 0.5 ? 0 : 1, content, pool)));
     setPicked(null); setHold(false); setPhase("ask");
@@ -203,6 +205,7 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
         <div className="flex flex-wrap gap-3">
           {missed.length > 0 && <button className="btn" onClick={() => startReview(missed.map((m) => m.id))}>Review the {missed.length} I missed</button>}
           <button className={missed.length > 0 ? "btn-ghost" : "btn"} onClick={() => startReview()}>Review all {all.length} again</button>
+          {c.mastered < all.length && <button className="btn-ghost" onClick={() => startRound(levels)}>Back to Learn</button>}
           <button className="btn-ghost" onClick={onBack}>Other ways to study</button>
         </div>
       </div>
@@ -242,6 +245,7 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
         </section>
         <div className="flex flex-wrap gap-3">
           <button className="btn" onClick={() => { setRound((r) => r + 1); startRound(levels); }}>Continue to round {round + 1}</button>
+          <button className="btn-ghost" onClick={() => startReview()}>Review all {all.length}</button>
           <button className="btn-ghost" onClick={onBack}>Other ways to study</button>
         </div>
       </div>
@@ -252,6 +256,12 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
   const isTermBack = cur.kind === "definition";
   return (
     <div className="mx-auto flex game-col flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="eyebrow">{review ? "Review · each once, misses repeat" : "Learn"}</span>
+        {review
+          ? <button className="chip sm" onClick={() => startRound(levels)}>Back to Learn</button>
+          : <button className="chip sm" onClick={() => startReview()}>Review all {all.length}</button>}
+      </div>
       {bar}
       <div className="sheet enter" key={cur.id + queue.length}>
         <div className="flex flex-wrap items-center justify-between gap-2">
