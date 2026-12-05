@@ -58,7 +58,11 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
   const [queue, setQueue] = useState<Asked[]>([]);
   const [results, setResults] = useState<{ id: string; label: string; ok: boolean }[]>([]);
   const [picked, setPicked] = useState<number | null>(null);
-  const [phase, setPhase] = useState<"ask" | "summary" | "done">("ask");
+  const [phase, setPhase] = useState<"ask" | "summary" | "done" | "reviewed">("ask");
+  // Review pass (after everything is mastered): each item once; a miss sends it to the back until it's answered right.
+  const [review, setReview] = useState(false);
+  const [missedOnce, setMissedOnce] = useState<string[]>([]);
+  const [cleared, setCleared] = useState(0);
   const [retried, setRetried] = useState<Set<string>>(new Set());
   const correctTotal = useRef(0), answeredTotal = useRef(0);
   const auto = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -86,10 +90,18 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
     // Items already in progress first, then new ones, so each round finishes things off.
     const pick = [...open.filter((it) => lv[it.id] !== undefined).sort((a, b) => lv[b.id] - lv[a.id]), ...shuffle(open.filter((it) => lv[it.id] === undefined))].slice(0, roundSize);
     setQueue(shuffle(pick).map((it) => ask(it, lv[it.id] ?? 0, content, pool)));
-    setResults([]); setRetried(new Set()); setPicked(null); setPhase("ask");
+    setReview(false); setResults([]); setRetried(new Set()); setPicked(null); setPhase("ask");
   }
 
   useEffect(() => { startRound(levels); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  function startReview(only?: string[]) {
+    const pick = only ? all.filter((it) => only.includes(it.id)) : all;
+    setReview(true); setMissedOnce([]); setCleared(0); setResults([]);
+    setQueue(shuffle(pick).map((it) => ask(it, Math.random() < 0.5 ? 0 : 1, content, pool)));
+    setPicked(null); setHold(false); setPhase("ask");
+  }
+  const reviewTotal = review ? cleared + queue.length : 0;
 
   const cur = queue[0];
 
@@ -99,6 +111,11 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
     const ok = i === cur.answer;
     answeredTotal.current++; if (ok) correctTotal.current++;
     setAutoSaved(!ok && noteMiss(chapter.id, cur.id) ? cur.id : null);
+    if (review) {
+      if (!ok && !missedOnce.includes(cur.id)) setMissedOnce((m) => [...m, cur.id]);
+      if (ok) { setCleared((n) => n + 1); auto.current = setTimeout(() => next(ok), 1400); }
+      return;
+    }
     const lv = { ...levels, [cur.id]: ok ? Math.min(MASTERED, (levels[cur.id] ?? 0) + 1) : 0 };
     setLevels(lv); persist(lv);
     setResults((r) => [...r.filter((x) => x.id !== cur.id), { id: cur.id, label: cur.label, ok: ok && !retried.has(cur.id) }]);
@@ -110,6 +127,13 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
     if (auto.current) { clearTimeout(auto.current); auto.current = null; }
     setHold(false);
     let rest = queue.slice(1);
+    if (review) {
+      // Missed: back of the line (asked fresh) until it's answered right.
+      if (!ok) rest = [...rest, ask(all.find((x) => x.id === cur.id)!, Math.random() < 0.5 ? 0 : 1, content, pool)];
+      setPicked(null);
+      if (rest.length === 0) { setQueue([]); setPhase("reviewed"); } else setQueue(rest);
+      return;
+    }
     if (!ok && !retried.has(cur.id)) {
       // Missed items come back once more before the round ends.
       rest = [...rest, ask(all.find((x) => x.id === cur.id)!, 0, content, pool)];
@@ -133,7 +157,18 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
 
   const c = counts(levels);
   const pct = (n: number) => `${(n / Math.max(1, all.length)) * 100}%`;
-  const bar = (
+  const bar = review ? (
+    <div className="flex flex-col gap-2">
+      <div className="learn-bar" role="img" aria-label={`${cleared} of ${reviewTotal} reviewed`}>
+        <i className="m" style={{ width: `${(cleared / Math.max(1, reviewTotal)) * 100}%` }} />
+      </div>
+      <div className="learn-key">
+        <span><b className="dot m" />Cleared <b className="mono">{cleared}</b></span>
+        <span><b className="dot l" />Left <b className="mono">{queue.length}</b></span>
+        <span><b className="dot n" />Missed at least once <b className="mono">{missedOnce.length}</b></span>
+      </div>
+    </div>
+  ) : (
     <div className="flex flex-col gap-2">
       <div className="learn-bar" role="img" aria-label={`${c.mastered} mastered, ${c.learning} still learning, ${c.fresh} not yet studied`}>
         <i className="m" style={{ width: pct(c.mastered) }} /><i className="l" style={{ width: pct(c.learning) }} />
@@ -148,17 +183,44 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
 
   if (all.length === 0) return <p className="text-muted">Nothing to learn here yet.</p>;
 
+  if (phase === "reviewed") {
+    const n = reviewTotal || cleared;
+    const missed = all.filter((it) => missedOnce.includes(it.id));
+    return (
+      <div className="mx-auto flex game-col flex-col gap-4 enter">
+        <section className="card p-6">
+          <span className="eyebrow">Review complete</span>
+          <p className="verdict">{n - missed.length} of {n} right the first time</p>
+          <p className="mt-2 text-muted">{missed.length === 0 ? "Clean sweep. Every item, first try." : "Every missed item came back until you got it. These are the ones that tripped you up:"}</p>
+          {missed.length > 0 && (
+            <ul className="learn-list">
+              {missed.map((it) => (
+                <li key={it.id}><span className="learn-mark bad">✕</span><span className="min-w-0 flex-1">{it.label}</span><Star chapterId={chapter.id} id={it.id} className="learn-star" /></li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <div className="flex flex-wrap gap-3">
+          {missed.length > 0 && <button className="btn" onClick={() => startReview(missed.map((m) => m.id))}>Review the {missed.length} I missed</button>}
+          <button className={missed.length > 0 ? "btn-ghost" : "btn"} onClick={() => startReview()}>Review all {all.length} again</button>
+          <button className="btn-ghost" onClick={onBack}>Other ways to study</button>
+        </div>
+      </div>
+    );
+  }
+
   if (phase === "done")
     return (
       <div className="mx-auto flex game-col flex-col gap-5 enter">
         <section className="card p-6">
           <span className="eyebrow">Learn</span>
           <p className="verdict">You mastered all {all.length}</p>
-          <p className="mt-3 text-muted">Every term and question in this chapter is mastered. Keep it fresh with a game, or start Learn over.</p>
+          <p className="mt-3 text-muted">Every term and question in this chapter is mastered. Review asks each one once: get it right and it&apos;s done, miss it and it comes back until you get it.</p>
           <div className="mt-5">{bar}</div>
         </section>
         <div className="flex flex-wrap gap-3">
-          <button className="btn" onClick={() => { const lv: Record<string, number> = {}; setLevels(lv); persist(lv); setRound(1); correctTotal.current = 0; answeredTotal.current = 0; startRound(lv); }}>Start Learn over</button>
+          <button className="btn" onClick={() => startReview()}>Review all {all.length}</button>
+          <button className="btn-ghost" onClick={() => { const lv: Record<string, number> = {}; setLevels(lv); persist(lv); setRound(1); correctTotal.current = 0; answeredTotal.current = 0; startRound(lv); }}>Start Learn over</button>
           <button className="btn-ghost" onClick={onBack}>Other ways to study</button>
         </div>
       </div>
@@ -194,7 +256,7 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
       <div className="sheet enter" key={cur.id + queue.length}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="tag">{cur.image && cur.kind === "term" ? "Which one is this?" : cur.kind === "definition" ? `Pick the ${sideLabels(content).back.toLowerCase()}` : cur.kind === "term" ? `Which ${sideLabels(content).front.toLowerCase()} goes with this?` : "Question"}</span>
-          <span className="flex items-center gap-3"><span className="mono text-[13px] text-muted">Round {round} · {queue.length} left</span><Star chapterId={chapter.id} id={cur.id} /></span>
+          <span className="flex items-center gap-3"><span className="mono text-[13px] text-muted">{review ? `Review · ${queue.length} left` : `Round ${round} · ${queue.length} left`}</span><Star chapterId={chapter.id} id={cur.id} /></span>
         </div>
         {cur.image && <Pic src={cur.image} alt="Picture for this question" className="q-pic mt-3" />}
 {cur.prompt ? <p className={`mb-4 mt-3 leading-snug ${isTermBack ? "fc-term text-[clamp(24px,5vw,34px)]" : "text-[clamp(18px,3.2vw,22px)] font-bold"}`}>{cur.prompt}</p> : <div className="mb-4" />}
@@ -210,7 +272,7 @@ export default function Learn({ chapter, opts, onBack, pool: full }: GP) {
         </div>
         {picked !== null && (
           <div className={`fb${right ? "" : " bad"} enter`}>
-            <strong>{right ? ((levels[cur.id] ?? 0) >= MASTERED ? "Mastered!" : "Correct!") : "Not quite. You'll see this one again."}</strong>
+            <strong>{right ? (review ? "Correct!" : (levels[cur.id] ?? 0) >= MASTERED ? "Mastered!" : "Correct!") : review ? "Not quite. It goes to the back of the line." : "Not quite. You'll see this one again."}</strong>
             {!right && <p className="mt-1"><span className="eyebrow">Correct answer</span><br /><b>{cur.choices[cur.answer]}</b></p>}
             {!right && cur.explanation && <p className="mt-2">{cur.explanation}</p>}
             {!right && autoSaved === cur.id && <p className="note mt-2">★ Saved to Review: you&apos;ve missed this one twice. Find it under Topics → Review.</p>}
